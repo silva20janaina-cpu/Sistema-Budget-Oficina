@@ -230,7 +230,7 @@ const placa=p=>p?'<span class="placa">'+esc(String(p).toUpperCase())+'</span>':'
 const digits=s=>String(s||'').replace(/\D/g,'');
 const wa=(tel,msg)=>{const d=digits(tel);if(d.length<10)return'';return'https://wa.me/'+(d.length<=11?'55'+d:d)+(msg?'?text='+encodeURIComponent(msg):'')};
 
-const COLS=['clientes','veiculos','os','pecas','caixa','agenda','revisoes','notas','extratos','pendencias','fiscais'];
+const COLS=['clientes','veiculos','os','pecas','caixa','agenda','revisoes','notas','extratos','pendencias','fiscais','fornecedores'];
 const REVT=['Troca de óleo','Revisão geral','Alinhamento e balanceamento','Freios','Correia dentada','Arrefecimento','Ar-condicionado'];
 const addM=(s,n)=>{const d=dateOf(s),day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+n);d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return iso(d)};
 const revAberta=r=>r.status==='pendente'||r.status==='avisado';
@@ -897,7 +897,7 @@ function fisClick(a,b){const id=b.dataset.id;
 
 /* ---------- financeiro: contas a pagar e a receber ---------- */
 function cpItens(tipo){const fc=Q.fconta||'',T=hoje();
-  const L=S.caixa.filter(l=>l.tipo===tipo&&(!l.osId||l.pago==='sim')&&naoTrf(l)&&(!fc||contaDoLanc(l)===fc)).map(l=>({k:'l',l,data:l.data||'',valor:num(l.valor),desc:l.desc||'',cat:l.categoria||'',pago:l.pago==='sim'}));
+  const L=S.caixa.filter(l=>l.tipo===tipo&&(!l.osId||l.pago==='sim')&&naoTrf(l)&&(!fc||contaDoLanc(l)===fc)).map(l=>({k:'l',l,data:l.data||'',valor:num(l.valor),desc:l.desc||'',cat:l.categoria||'',pago:l.pago==='sim',forn:fornNome(l)}));
   if(tipo==='entrada'&&!fc)S.os.filter(osPendente).forEach(o=>L.push({k:'o',o,data:o.entregueEm||o.previsao||o.abertura||T,valor:num(o.total),desc:'OS nº '+o.numero+' · '+(o.clienteNome||(cli(o.clienteId)||{}).nome||''),cat:'Ordens de serviço',pago:false}));
   return L}
 function cpResumo(tipo){const T=hoje(),s7=addD(T,7),s15=addD(T,15),A=cpItens(tipo).filter(x=>!x.pago);
@@ -914,7 +914,7 @@ function vContas(tipo){const P=tipo==='saida',m=Q.mes||mesAtual(),T=hoje(),per=Q
   const I=cpItens(tipo),r=cpResumo(tipo),pagasM=I.filter(x=>x.pago&&x.data.startsWith(m));
   let V=per==='pagas'?pagasM:I.filter(x=>!x.pago);
   if(per==='vencidas')V=V.filter(x=>x.data<T);else if(per==='7')V=V.filter(x=>x.data<=addD(T,7));else if(per==='mes')V=V.filter(x=>x.data.startsWith(m));
-  if(cat)V=V.filter(x=>x.cat===cat);if(busca)V=V.filter(x=>(x.desc+' '+x.cat).toLowerCase().includes(busca));
+  if(cat)V=V.filter(x=>x.cat===cat);const ff=P?Q.cpForn||'':'';if(ff)V=V.filter(x=>x.k==='l'&&x.l.fornId===ff);if(busca)V=V.filter(x=>(x.desc+' '+x.cat+' '+(x.forn||'')).toLowerCase().includes(busca));
   V.sort((a,b)=>per==='pagas'?b.data.localeCompare(a.data):a.data.localeCompare(b.data));
   const cats=[...new Set(I.map(x=>x.cat).filter(Boolean))].sort();
   const kb=(l,v,c,f)=>'<button type="button" class="kpi lk '+(c||'')+'" data-a="ir" data-r="financeiro" data-f="cpP:'+f+'" title="Clique para filtrar"><span>'+l+'</span><b>'+v+'</b></button>';
@@ -924,9 +924,10 @@ function vContas(tipo){const P=tipo==='saida',m=Q.mes||mesAtual(),T=hoje(),per=Q
     ((per==='mes'||per==='pagas')?'<label class="inl-l">Mês <input type="month" id="q-mes" data-q="mes" value="'+m+'"></label>':'')+
     '<select id="q-cpCat" data-q="cpCat" aria-label="Categoria">'+opt('','Todas as categorias',cat)+cats.map(c=>opt(c,c,cat)).join('')+'</select>'+
     (temC?'<select id="q-fconta" data-q="fconta" aria-label="Conta">'+opt('','Todas as contas',fc)+contasAt().map(c=>opt(c.id,c.nome,fc)).join('')+'</select>':'')+
+    (P&&S.fornecedores.length?'<select id="q-cpForn" data-q="cpForn" aria-label="Fornecedor">'+opt('','Todos os fornecedores',Q.cpForn||'')+fornOrd().map(f=>opt(f.id,f.nome,Q.cpForn||'')).join('')+'</select>':'')+
     '<input type="search" id="q-cpQ" data-q="cpQ" placeholder="Buscar fornecedor, cliente ou descrição" value="'+esc(Q.cpQ||'')+'"></div>'+
     (V.length?'<table class="tbl stack cpt"><thead><tr><th>Vencimento</th><th>'+(P?'Descrição / fornecedor':'Descrição / cliente')+'</th><th>Categoria</th>'+(temC?'<th>Conta</th>':'')+'<th class="r">Valor</th><th>Situação</th><th></th></tr></thead><tbody>'+
-      V.map(x=>'<tr><td'+(!x.pago&&x.data<T?' class="negt"':'')+'>'+dBR(x.data)+'</td><td>'+esc(x.desc)+(x.k==='l'&&x.l.conc?' <span class="post" title="Conciliado com o extrato do banco">✓</span>':'')+(x.k==='l'&&x.l.parc?'<div class="muted" style="font-size:13px">'+(x.l.parc.tipo==='fixa'?'Fixa mensal · ':'Parcela ')+x.l.parc.n+' de '+x.l.parc.de+'</div>':'')+'</td><td>'+esc(x.cat)+'</td>'+(temC?'<td>'+(x.k==='l'?esc(nomeConta(contaDoLanc(x.l))):'')+'</td>':'')+'<td class="r '+(P?'negt':'post')+'"><b>'+R(x.valor)+'</b></td><td>'+cpSit(x,tipo)+'</td><td>'+cpAcoes(x,tipo)+'</td></tr>').join('')+
+      V.map(x=>'<tr><td'+(!x.pago&&x.data<T?' class="negt"':'')+'>'+dBR(x.data)+'</td><td>'+esc(x.desc)+(x.forn&&!nrm(x.desc).includes(nrm(x.forn))?'<div class="muted" style="font-size:13px">'+esc(x.forn)+'</div>':'')+(x.k==='l'&&x.l.conc?' <span class="post" title="Conciliado com o extrato do banco">✓</span>':'')+(x.k==='l'&&x.l.parc?'<div class="muted" style="font-size:13px">'+(x.l.parc.tipo==='fixa'?'Fixa mensal · ':'Parcela ')+x.l.parc.n+' de '+x.l.parc.de+'</div>':'')+'</td><td>'+esc(x.cat)+'</td>'+(temC?'<td>'+(x.k==='l'?esc(nomeConta(contaDoLanc(x.l))):'')+'</td>':'')+'<td class="r '+(P?'negt':'post')+'"><b>'+R(x.valor)+'</b></td><td>'+cpSit(x,tipo)+'</td><td>'+cpAcoes(x,tipo)+'</td></tr>').join('')+
       '<tr><td></td><td colspan="'+(temC?3:2)+'"><b>Total ('+V.length+')</b></td><td class="r"><b>'+R(sum(V,x=>x.valor))+'</b></td><td colspan="2"></td></tr></tbody></table>'
      :empty(per==='pagas'?'Nada '+(P?'pago':'recebido')+' neste mês.':'Nenhuma conta '+(P?'a pagar':'a receber')+' com esse filtro.',P?'Lance as despesas com vencimento e situação "Pendente". Parcelas e contas fixas aparecem aqui.':'Entradas pendentes e OS prontas ou entregues sem pagamento aparecem aqui.'))}
 function cpBox(tipo){const P=tipo==='saida',r=cpResumo(tipo),L=r.q15.sort((a,b)=>a.data.localeCompare(b.data)),T=hoje();
@@ -1213,6 +1214,7 @@ const AJ=[
   {t:'Configurar a emissão',p:['O quadro <b>Preparação para emitir notas</b> mostra o que falta: dados da empresa, impostos, naturezas de operação, peças e clientes.','<b>Configurar emissão</b> tem os dados fiscais da oficina. As naturezas de operação (CFOP e CSOSN) devem ser conferidas com o contador.']}]},
 {id:'financeiro',t:'Financeiro',p:'db',r:'financeiro',i:'8',v:'receber',res:'Entradas, despesas, contas a pagar e a receber, fluxo de caixa.',s:[
   {t:'Lançar uma despesa ou entrada',p:['Clique em <b>Nova despesa</b> ou <b>Nova entrada</b>. Escolha a categoria (ou crie uma nova), a data e a conta.','Em <b>Como vai ser pago</b>: <b>De uma vez só</b>, <b>Parcelado</b> (divide o valor) ou <b>Fixo todo mês</b> (repete o valor, como aluguel).','Se ainda não foi pago, deixe a situação como <b>Pendente</b>: vai para Contas a pagar ou a receber.']},
+  {t:'Fornecedores',p:['Em <b>Financeiro › Fornecedores</b> fica a lista de quem vende para a oficina, com quanto está em aberto, o próximo vencimento e as compras dos últimos 12 meses.','Cadastre em <b>Novo fornecedor</b> (digite o CNPJ e clique em <b>Buscar dados pelo CNPJ</b>), traga de uma planilha em <b>Importar planilha</b>, ou deixe o sistema criar a partir das notas de compra: toda nota lançada pelo XML já cadastra o fornecedor.','Informe a <b>categoria</b>, a <b>forma de pagamento</b> e o <b>prazo</b> de cada fornecedor. Na hora de lançar uma conta a pagar, escolha o fornecedor e o sistema preenche o resto.','Em <b>Contas a pagar</b>, use o filtro <b>Todos os fornecedores</b> para ver só as contas de um deles.']},
   {t:'Contas a pagar e a receber',p:['Use as abas <b>Contas a pagar</b> e <b>Contas a receber</b>. Os quadros mostram vencidas, vencem hoje, próximos 7 dias e total em aberto.','Clique em <b>Pagar</b> ou <b>Receber</b> quando o dinheiro sair ou entrar.','Em Contas a receber aparecem também as OS prontas ou entregues sem pagamento, com <b>Receber</b>, <b>Pix</b> e <b>Cobrar</b> pelo WhatsApp.']},
   {t:'Fluxo de caixa projetado',p:['Mostra quanto vai ter em caixa nos próximos 30, 60 ou 90 dias, somando o que vai entrar e sair. Se for ficar negativo, o Painel avisa.']},
   {t:'Fechamento para o contador',p:['No fim do mês, <b>Fechamento p/ contador</b> gera um .zip com os XMLs das notas, as planilhas e o resumo, e abre o e-mail pronto para o contador.']}]},
@@ -1285,6 +1287,64 @@ function ajClick(a,b){if(a==='ajAbre'){Q.ajM=b.dataset.id;Q.aj='';render();windo
   else if(a==='ajPdf'){imprimir(ajManual());toast('Na janela de impressão, escolha "Salvar como PDF".')}
   else if(a==='ajudaDe'){const r=route;Q.ajDe=r;const id=ROTA_AJ[r];const m=ajLista().find(x=>x.id===id);Q.ajM=m?m.id:'';Q.aj='';location.hash='ajuda'}}
 
+/* ---------- fornecedores ---------- */
+const forn=id=>id&&S.fornecedores.find(f=>f.id===id);
+const fornNome=l=>{const f=forn(l&&l.fornId);return f?f.nome:''};
+const fornOrd=()=>S.fornecedores.slice().sort((a,b)=>String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR'));
+function fornAchar(doc,nome){const d=soDig(doc),n=nrm(nome||'');
+  return(d&&S.fornecedores.find(f=>soDig(f.doc)===d))||(n&&S.fornecedores.find(f=>nrm(f.nome)===n||(f.fantasia&&nrm(f.fantasia)===n)))||null}
+function fornCriar(nome,extra){nome=String(nome||'').trim();if(!nome||!FIN())return'';const ex=fornAchar(extra&&extra.doc,nome);if(ex)return ex.id;
+  const f={id:newId(),nome,categoria:'',forma:'',prazo:'',...(extra||{})};save('fornecedores',f);return f.id}
+function fornDeNota(n){if(!FIN())return'';const nome=n.razao||n.fornecedor;if(!nome&&!n.cnpj)return'';const ex=fornAchar(n.cnpj,nome)||fornAchar('',n.fornecedor);if(ex)return ex.id;
+  return fornCriar(nome||('CNPJ '+n.cnpj),{doc:n.cnpj||'',fantasia:n.fornecedor&&n.fornecedor!==nome?n.fornecedor:'',telefone:n.fone||'',cidade:n.cidade||'',uf:n.uf||'',categoria:'Compra de peças',origem:'nota'})}
+function fornStats(id){const T=hoje(),a12=addD(T,-365),L=S.caixa.filter(l=>l.fornId===id&&l.tipo==='saida'),A=L.filter(l=>l.pago!=='sim'),V=A.filter(l=>(l.data||'')<T),P=A.filter(l=>(l.data||'')>=T).map(l=>l.data).sort();
+  return{n:L.length,aberto:sum(A),nA:A.length,venc:sum(V),nV:V.length,prox:P[0]||'',compras:sum(L.filter(l=>(l.data||'')>=a12)),ult:L.map(l=>l.data||'').sort().pop()||''}}
+function fornPendNotas(){return S.notas.filter(n=>!forn(n.fornId)&&(n.cnpj||n.fornecedor||n.razao))}
+function FF(){const cats=catsDe();return[{k:'nome',l:'Nome do fornecedor (razão social)',req:1,w:1},{k:'doc',l:'CNPJ ou CPF'},{k:'fantasia',l:'Nome fantasia'},
+  {k:'contato',l:'Vendedor / pessoa de contato'},{k:'telefone',l:'Telefone / WhatsApp',t:'tel'},{k:'email',l:'E-mail',t:'email'},{k:'cidade',l:'Cidade'},{k:'uf',l:'UF'},
+  {t:'h',l:'Para lançar as contas a pagar',ph:'Quando você escolher este fornecedor numa conta a pagar, o sistema já preenche a categoria, a forma de pagamento e o vencimento.'},
+  {k:'categoria',l:'Categoria padrão',t:'select',o:[['','—'],...cats.map(c=>[c,c])]},{k:'forma',l:'Forma de pagamento padrão',t:'select',o:[['','—'],...FORMAS.map(f=>[f,f])]},{k:'prazo',l:'Prazo para pagar (dias após a compra)',ph:'Ex.: 28'},
+  {t:'h',l:'Dados para pagamento'},{k:'pix',l:'Chave Pix'},{k:'banco',l:'Banco, agência e conta'},{k:'obs',l:'Observações',t:'area',w:1}]}
+function fornForm(f,depois){const novo=!f.id;
+  form(novo?'Novo fornecedor':'Editar fornecedor',FF(),{...f,prazo:f.prazo===''||f.prazo==null?'':f.prazo},{
+    extra:'<p style="margin:10px 0 0"><button type="button" class="btn ghost sm" data-m="bcnpj">Buscar dados pelo CNPJ</button></p>',
+    onSave:o=>{o.prazo=String(o.prazo??'').trim()===''?'':Math.max(0,Math.round(num(o.prazo)));
+      if(novo){const ex=fornAchar(o.doc,'');if(ex&&soDig(o.doc)){const m={...ex};for(const k in o)if(o[k]!==''&&k!=='id'&&!(k==='nome'&&ex.nome))m[k]=o[k];save('fornecedores',m);toast('Esse CNPJ já estava cadastrado ('+ex.nome+'). Atualizei o cadastro.');depois&&depois(m);return}
+        o.id=newId()}
+      save('fornecedores',o);toast(novo?'Fornecedor cadastrado.':'Fornecedor salvo.');depois&&depois(o)},
+    onDelete:novo?null:o=>{const n=fornStats(o.id).n;del('fornecedores',o.id);toast('Fornecedor excluído.'+(n?' As '+n+' contas lançadas continuam no financeiro.':''))}});
+  MH.bcnpj=async b=>{const d=soDig(($('#f-doc')||{}).value);if(d.length!==14){toast('Digite o CNPJ completo (14 números).');return}b.textContent='Buscando…';const r=await buscaCNPJ(d);b.textContent='Buscar dados pelo CNPJ';
+    if(!r){toast('Não consegui buscar agora. Preencha à mão.');return}const set=(k,v)=>{const el=$('#f-'+k);if(el&&v&&!el.value)el.value=v};
+    set('nome',r.razao);set('fantasia',r.fantasia);set('cidade',r.cidade);set('uf',r.uf);set('email',r.email);set('telefone',r.telefone);toast('Dados preenchidos pela Receita. Confira antes de salvar.')}}
+function fornLanc(f){const p=f.prazo===''||f.prazo==null?0:num(f.prazo);
+  lancForm({tipo:'saida',pago:'nao',fornId:f.id,desc:f.nome,categoria:f.categoria||'Outros',forma:f.forma||'',data:addD(hoje(),p)})}
+function fornAplica(novo){const f=forn($('#f-fornId').value);if(!f)return;const set=(k,v)=>{const el=$('#f-'+k);if(el&&v!==''&&v!=null&&[...(el.options||[{value:v}])].some(o=>o.value===String(v)))el.value=v};
+  set('categoria',f.categoria);set('forma',f.forma);const d=$('#f-desc');if(d&&!d.value.trim())d.value=f.nome;
+  if(novo&&f.prazo!==''&&f.prazo!=null){const dt=$('#f-data');if(dt)dt.value=addD(hoje(),num(f.prazo))}}
+function fornDasNotas(){const N=fornPendNotas();if(!N.length){toast('Todas as notas de compra já estão ligadas a um fornecedor.');return}
+  let novos=0,lig=0;const antes=S.fornecedores.length;
+  for(const n of N){const id=fornDeNota(n);if(!id)continue;save('notas',{...n,fornId:id});
+    S.caixa.filter(l=>l.notaId===n.id&&!forn(l.fornId)).forEach(l=>{save('caixa',{...l,fornId:id});lig++})}
+  novos=S.fornecedores.length-antes;toast(novos+' fornecedor'+(novos===1?' cadastrado':'es cadastrados')+' a partir de '+N.length+' nota'+(N.length===1?'':'s')+(lig?'. '+lig+' conta'+(lig===1?' a pagar foi ligada':'s a pagar foram ligadas')+' ao fornecedor':'')+'.')}
+function vForn(){const busca=(Q.fnQ||'').toLowerCase().trim(),bd=soDig(busca),ord=Q.fnO||'nome',T=hoje();
+  let F=S.fornecedores.map(f=>({f,...fornStats(f.id)}));
+  if(busca)F=F.filter(x=>{const f=x.f;return(String(f.nome||'')+' '+(f.fantasia||'')+' '+(f.contato||'')+' '+(f.cidade||'')).toLowerCase().includes(busca)||(bd.length>=3&&soDig(f.doc).includes(bd))});
+  F.sort(ord==='aberto'?(a,b)=>b.aberto-a.aberto:ord==='compras'?(a,b)=>b.compras-a.compras:(a,b)=>String(a.f.nome||'').localeCompare(String(b.f.nome||''),'pt-BR'));
+  const tot=S.fornecedores.map(f=>fornStats(f.id)),pn=fornPendNotas().length;
+  const wa_=f=>{const t=soDig(f.telefone);return t.length>=10?'https://wa.me/'+(t.length<=11?'55':'')+t:''};
+  return'<div class="kpis">'+kpi('Fornecedores',S.fornecedores.length)+kpi('Em aberto com eles',R(sum(tot,x=>x.aberto)))+kpi('Vencidas',R(sum(tot,x=>x.venc)),sum(tot,x=>x.venc)?'neg':'')+kpi('Compras nos últimos 12 meses',R(sum(tot,x=>x.compras)))+'</div>'+
+    (pn?'<div class="alerta lk" data-a="fornNotas" role="button" tabindex="0"><b>'+pn+' nota'+(pn===1?'':'s')+' de compra sem fornecedor cadastrado.</b> Clique para cadastrar os fornecedores a partir das notas (nome, CNPJ, cidade e telefone saem da nota).</div>':'')+
+    '<div class="tools"><input type="search" id="q-fnQ" data-q="fnQ" placeholder="Buscar por nome, CNPJ, contato ou cidade" value="'+esc(Q.fnQ||'')+'"><select id="q-fnO" data-q="fnO" aria-label="Ordem">'+opt('nome','Ordem alfabética',ord)+opt('aberto','Mais em aberto primeiro',ord)+opt('compras','Quem mais vende para a oficina',ord)+'</select></div>'+
+    (F.length?'<table class="tbl stack"><thead><tr><th>Fornecedor</th><th>Contato</th><th class="r">Em aberto</th><th>Próximo vencimento</th><th class="r">Compras 12 meses</th><th></th></tr></thead><tbody>'+
+      F.map(x=>{const f=x.f,w=wa_(f);return'<tr><td><b>'+esc(f.nome)+'</b>'+(f.fantasia?'<div class="muted" style="font-size:13px">'+esc(f.fantasia)+'</div>':'')+(f.doc?'<div class="muted" style="font-size:13px">'+esc(soDig(f.doc).length===14?fCNPJ(f.doc):f.doc)+'</div>':'')+'</td>'+
+        '<td>'+(f.contato?esc(f.contato)+'<br>':'')+(f.telefone?(w?'<a href="'+esc(w)+'" target="_blank" rel="noopener">'+esc(f.telefone)+'</a>':esc(f.telefone)):'<span class="muted">—</span>')+'</td>'+
+        '<td class="r">'+(x.aberto?'<b>'+R(x.aberto)+'</b>':'<span class="muted">—</span>')+(x.nV?'<div class="negt" style="font-size:13px">'+x.nV+' vencida'+(x.nV>1?'s':'')+' · '+R(x.venc)+'</div>':'')+'</td>'+
+        '<td>'+(x.prox?dBR(x.prox):'<span class="muted">—</span>')+'</td><td class="r">'+(x.compras?R(x.compras):'<span class="muted">—</span>')+'</td>'+
+        '<td><div class="row2"><button class="btn pri sm" data-a="fornLanc" data-id="'+f.id+'">Nova conta</button>'+(x.n?'<button class="btn ghost sm" data-a="ir" data-r="financeiro" data-f="fv:pagar|cpP:abertas|cpCat:|cpQ:|cpForn:'+f.id+'">Ver contas</button>':'')+'<button class="btn ghost sm" data-a="fornEdit" data-id="'+f.id+'">Editar</button></div></td></tr>'}).join('')+'</tbody></table>'
+     :busca?empty('Nenhum fornecedor encontrado com essa busca.','Confira o nome ou o CNPJ.'):empty('Nenhum fornecedor cadastrado ainda.','Cadastre em "Novo fornecedor", traga de uma planilha em "Importar planilha" ou, se já lançou notas de compra, crie a lista a partir delas.'))}
+function fornClick(a,b){const f=forn(b.dataset.id);
+  if(a==='novoForn')fornForm({});else if(a==='fornEdit'&&f)fornForm(f);else if(a==='fornLanc'&&f)fornLanc(f);else if(a==='fornNotas')fornDasNotas()}
+
 /* ---------- notas fiscais de entrada (XML ou chave de acesso) ---------- */
 const UFS={11:'RO',12:'AC',13:'AM',14:'RR',15:'PA',16:'AP',17:'TO',21:'MA',22:'PI',23:'CE',24:'RN',25:'PB',26:'PE',27:'AL',28:'SE',29:'BA',31:'MG',32:'ES',33:'RJ',35:'SP',41:'PR',42:'SC',43:'RS',50:'MS',51:'MT',52:'GO',53:'DF'};
 const alnum=s=>String(s||'').toUpperCase().replace(/[^0-9A-Z]/g,'');
@@ -1307,7 +1367,7 @@ function lerXML(txt){let d;try{d=new DOMParser().parseFromString(txt,'applicatio
     const ean=T(p,'cEAN'),ic=E(det,'ICMS'),cst=T(ic,'CST')||T(ic,'CSOSN');return{cProd:T(p,'cProd'),ean:/^\d{8,14}$/.test(ean)?ean:'',xProd:T(p,'xProd'),ncm:T(p,'NCM'),cest:T(p,'CEST'),orig:T(ic,'orig'),st:cst?['10','30','60','70','201','202','203','500'].includes(cst):null,un:T(p,'uCom'),qtd:q,custo:Math.round(custo*100)/100}});
   const dups=[...inf.getElementsByTagNameNS('*','dup')].map(x=>({n:T(x,'nDup'),venc:T(x,'dVenc'),valor:num(T(x,'vDup'))})).filter(x=>x.valor>0);
   return{origem:'xml',chave:T(d,'chNFe')||(inf.getAttribute('Id')||'').replace(/^NFe/,''),numero:T(ide,'nNF'),serie:T(ide,'serie'),modelo:T(ide,'mod'),emissao:(T(ide,'dhEmi')||T(ide,'dEmi')).slice(0,10),
-    cnpj:T(emit,'CNPJ')||T(emit,'CPF'),fornecedor:T(emit,'xFant')||T(emit,'xNome'),razao:T(emit,'xNome'),dest:T(dest,'CNPJ')||T(dest,'CPF'),total:num(T(tot,'vNF'))||sum(itens,x=>x.qtd*x.custo),itens,dups}}
+    cnpj:T(emit,'CNPJ')||T(emit,'CPF'),fornecedor:T(emit,'xFant')||T(emit,'xNome'),razao:T(emit,'xNome'),fone:T(emit,'fone'),cidade:T(emit,'xMun'),uf:T(emit,'UF'),dest:T(dest,'CNPJ')||T(dest,'CPF'),total:num(T(tot,'vNF'))||sum(itens,x=>x.qtd*x.custo),itens,dups}}
 function acharPeca(it,cnpj){if(it.cProd&&cnpj)for(const n of S.notas)if(n.cnpj===cnpj)for(const x of n.itens||[])if(x.cProd===it.cProd&&x.pecaId){const p=S.pecas.find(q=>q.id===x.pecaId);if(p)return p}
   return(it.ean&&S.pecas.find(p=>p.ean===it.ean))||(it.cProd&&S.pecas.find(p=>p.codigo&&nrm(p.codigo)===nrm(it.cProd)))||findPeca(it.xProd)}
 const notaJa=ch=>ch&&S.notas.find(x=>x.chave===ch);
@@ -1323,9 +1383,9 @@ function finNotaHTML(n){if(!FIN())return'';const d=n.dups||[];
   return'<h4>Financeiro</h4><div class="grid"><label class="full">Lançar no financeiro?<select id="nt-fin">'+(d.length?opt('dups','Sim, nas '+d.length+' parcela'+(d.length>1?'s':'')+' da nota ('+d.slice(0,4).map(x=>dBR(x.venc).slice(0,5)).join(', ')+(d.length>4?'…':'')+')','dups'):'')+opt('parcelas','Sim, vou pagar depois (escolher parcelas)',d.length?'':'parcelas')+opt('avista','Sim, já paguei à vista','')+opt('nao','Não lançar','')+'</select></label>'+
     '<label id="nt-l-np">Quantas parcelas<input id="nt-np" inputmode="numeric" value="1"></label><label id="nt-l-vc">1º vencimento<input id="nt-vc" type="date" value="'+addD(hoje(),30)+'"></label></div>'}
 function finNotaUpd(){const s=$('#nt-fin');if(!s)return;const p=s.value==='parcelas';$('#nt-l-np').hidden=!p;$('#nt-l-vc').hidden=!p}
-function lancarNota(n,modo,np,vc){const d='NF '+(n.numero||'s/n')+' · '+(n.fornecedor||'fornecedor');
+function lancarNota(n,modo,np,vc){if(FIN()&&!forn(n.fornId))n.fornId=fornDeNota(n);const d='NF '+(n.numero||'s/n')+' · '+(n.fornecedor||'fornecedor');
   const L=modo==='dups'?n.dups.map(x=>({valor:num(x.valor),data:x.venc||hoje()})):modo==='avista'?[{valor:num(n.total),data:hoje()}]:gerarParc(n.total,'parcelado',np,vc||hoje());
-  const g=newId();L.forEach((x,i)=>save('caixa',{tipo:'saida',categoria:'Compra de peças',forma:'',notaId:n.id,desc:d+(L.length>1?' ('+(i+1)+'/'+L.length+')':''),valor:x.valor,data:x.data,pago:modo==='avista'?'sim':'nao',...(L.length>1?{parc:{grupo:g,n:i+1,de:L.length,tipo:'parcelado'}}:{})}));
+  const g=newId();L.forEach((x,i)=>save('caixa',{tipo:'saida',categoria:'Compra de peças',forma:'',notaId:n.id,...(n.fornId?{fornId:n.fornId}:{}),desc:d+(L.length>1?' ('+(i+1)+'/'+L.length+')':''),valor:x.valor,data:x.data,pago:modo==='avista'?'sim':'nao',...(L.length>1?{parc:{grupo:g,n:i+1,de:L.length,tipo:'parcelado'}}:{})}));
   n.financeiro='sim';return L.length}
 function notaEditor(n){const xml=n.origem==='xml';
   n.itens=n.itens.map(it=>{if(it.desc!=null)return it;const p=acharPeca(it,n.cnpj);return{...it,desc:p?p.nome:it.xProd,venda:p?p.venda:''}});
@@ -1360,6 +1420,7 @@ function notaEditor(n){const xml=n.origem==='xml';
       else{p={id:newId(),codigo:it.cProd||'',ean:it.ean||'',ncm:it.ncm||'',cest:it.cest||'',orig:it.orig||'',st:it.st==null?'':it.st?'sim':'nao',un:it.un||'',nome:it.desc,qtd:q,minimo:0,custo:num(it.custo),venda:num(it.venda),fornecedor:n.fornecedor};novas++}
       save('pecas',p);reg.push({pecaId:p.id,desc:p.nome,xProd:it.xProd||'',cProd:it.cProd||'',ean:it.ean||'',un:it.un||'',qtd:q,custo:num(it.custo)})}
     const nota={id,origem:n.origem,chave:n.chave||'',numero:n.numero||'',serie:n.serie||'',modelo:n.modelo||'',emissao:n.emissao||hoje(),cnpj:n.cnpj||'',fornecedor:n.fornecedor||'',razao:n.razao||'',total:xml?num(n.total):sum(reg,x=>x.qtd*x.custo),dups:n.dups||[],itens:reg,entradaEm:hoje(),por:USER&&USER.email||'',financeiro:'nao'};
+    if(FIN())nota.fornId=fornDeNota({...n,...nota});
     if(n.xml){nota.temXml=true;saveLazy('xmls',{id:'xml_'+id,notaId:id,chave:nota.chave,numero:nota.numero,emissao:nota.emissao,fornecedor:nota.fornecedor,xml:n.xml})}const k=modo!=='nao'?lancarNota(nota,modo,np,vc):0;save('notas',nota);
     toast('Nota nº '+(nota.numero||'—')+' lançada: '+(atual?atual+' peça'+(atual>1?'s':'')+' atualizada'+(atual>1?'s':''):'')+(atual&&novas?' e ':'')+(novas?novas+' nova'+(novas>1?'s':''):'')+'.'+(k?' '+k+' lançamento'+(k>1?'s':'')+' no financeiro.':''))};
   draw()}
@@ -1386,14 +1447,17 @@ function gerarParc(total,rep,n,data){data=data||hoje();n=rep==='unica'?1:Math.ma
   if(rep==='parcelado'){const c=Math.round(num(total)*100),b=Math.floor(c/n);for(let i=0;i<n;i++)out.push({valor:(i===n-1?c-b*(n-1):b)/100,data:addM(data,i)})}
   else for(let i=0;i<n;i++)out.push({valor:num(total),data:addM(data,i)});return out}
 function lancForm(l){const novo=!l.id,P=l.parc;
-  const F=[{k:'tipo',l:'Tipo',t:'select',o:[['entrada','Entrada (dinheiro que entra)'],['saida','Saída (despesa)']]},{k:'valor',l:'Valor',t:'money',req:1},{k:'desc',l:'Descrição',req:1,w:1},
+  const F=[{k:'tipo',l:'Tipo',t:'select',o:[['entrada','Entrada (dinheiro que entra)'],['saida','Saída (despesa)']]},
+    {k:'fornId',l:'Fornecedor',t:'select',o:[['','— Sem fornecedor —'],...fornOrd().map(f=>[f.id,f.nome]),...(l.fornId&&!forn(l.fornId)?[[l.fornId,'(fornecedor excluído)']]:[]),['__novo','+ Cadastrar novo fornecedor…']]},{k:'fornNovo',l:'Nome do novo fornecedor'},
+    {k:'valor',l:'Valor',t:'money',req:1},{k:'desc',l:'Descrição',req:1,w:1},
     {k:'categoria',l:'Categoria',t:'select',o:[...(l.categoria===TRF?[TRF]:[]),...catsDe()].map(c=>[c,c]).concat([['__nova','+ Criar nova categoria…']])},{k:'catnova',l:'Nome da nova categoria'},
     ...(novo?[{k:'rep',l:'Como vai ser pago / recebido',t:'select',o:[['unica','De uma vez só'],['parcelado','Parcelado (dividir o valor em parcelas)'],['fixa','Fixo todo mês (repetir o mesmo valor)']]},{k:'parcelas',l:'Quantas parcelas',t:'num'}]:[]),
     {k:'data',l:novo?'Data (ou 1º vencimento)':'Data / vencimento',t:'date'},{k:'pago',l:'Situação',t:'select',o:[['sim','Pago / recebido'],['nao','Pendente']]},{k:'forma',l:'Forma de pagamento',t:'select',o:[['','—'],...FORMAS.map(f=>[f,f])]},...(contasAt().length?[{k:'contaId',l:'Conta',t:'select',o:contasAt().map(c=>[c.id,c.nome])}]:[])];
   const grupo=P?S.caixa.filter(x=>x.parc&&x.parc.grupo===P.grupo&&x.pago!=='sim'):[];
   form(novo?(l.pago==='nao'?(l.tipo==='saida'?'Nova conta a pagar':'Nova conta a receber'):l.tipo==='saida'?'Nova despesa':'Nova entrada'):'Editar lançamento'+(P?' · parcela '+P.n+' de '+P.de:''),F,{rep:'unica',parcelas:2,...l,contaId:l.contaId||contaPara(l.forma)},{
     extra:novo?'<p class="muted" id="parcPrev" style="margin:6px 0 0"></p>':P?'<p class="muted" style="margin:6px 0 0">Esta é a parcela '+P.n+' de '+P.de+'. O que você mudar aqui vale só para ela.</p>'+(grupo.length>1?'<p><button type="button" class="btn ghost sm danger" data-m="delGrupo">Excluir as '+grupo.length+' parcelas em aberto</button></p>':''):'',
-    onSave:async o=>{if(o.categoria==='__nova')o.categoria=(await addCat(o.catnova))||'Outros';delete o.catnova;o.data=o.data||hoje();
+    onSave:async o=>{if(o.fornId==='__novo')o.fornId=fornCriar(o.fornNovo);delete o.fornNovo;if(o.tipo!=='saida'&&!l.fornId)o.fornId='';if(!o.fornId)delete o.fornId;
+      if(o.categoria==='__nova')o.categoria=(await addCat(o.catnova))||'Outros';delete o.catnova;o.data=o.data||hoje();
       if(!novo){await save('caixa',o);toast('Lançamento salvo.');return}
       const rep=o.rep,L=gerarParc(o.valor,rep,o.parcelas,o.data);delete o.rep;delete o.parcelas;
       if(L.length===1){await save('caixa',o);toast('Lançamento salvo.');return}
@@ -1402,12 +1466,12 @@ function lancForm(l){const novo=!l.id,P=l.parc;
     onDelete:l.id?o=>{del('caixa',o.id);if(l.trf)S.caixa.filter(x=>x.trf===l.trf&&x.id!==o.id).forEach(x=>del('caixa',x.id));S.extratos.filter(x=>x.caixaId===o.id).forEach(x=>save('extratos',{...x,status:'pendente',caixaId:''}));toast(l.trf?'Transferência excluída (as duas pontas).':'Lançamento excluído.')}:null});
   MH.delGrupo=b=>{if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Clique de novo para excluir as '+grupo.length+' parcelas';return}closeM();grupo.forEach(x=>del('caixa',x.id));toast(grupo.length+' parcelas excluídas. As já pagas foram mantidas.')};
   const lab=k=>{const e=$('#f-'+k);return e&&e.closest('label')};
-  const upd=()=>{lab('catnova').hidden=$('#f-categoria').value!=='__nova';if(!novo)return;
+  const upd=()=>{lab('catnova').hidden=$('#f-categoria').value!=='__nova';const fv_=$('#f-fornId').value;lab('fornId').hidden=$('#f-tipo').value!=='saida'&&!fv_;lab('fornNovo').hidden=fv_!=='__novo';if(!novo)return;
     const rep=$('#f-rep').value;lab('parcelas').hidden=rep==='unica';lab('parcelas').firstChild.textContent=rep==='fixa'?'Por quantos meses':'Quantas parcelas';
     lab('valor').firstChild.textContent=(rep==='parcelado'?'Valor total':rep==='fixa'?'Valor de cada mês':'Valor')+' *';
     const L=gerarParc($('#f-valor').value,rep,$('#f-parcelas').value,$('#f-data').value);
     $('#parcPrev').textContent=L.length<2?'':L.length+'x: '+L.slice(0,4).map(x=>R(x.valor)+' em '+dBR(x.data)).join(' · ')+(L.length>4?' · …':'.')+' '+($('#f-pago').value==='sim'?'A 1ª fica como paga e as outras ficam pendentes.':'Todas ficam pendentes.')};
-  MH.change=upd;MH.input=upd;upd()}
+  MH.change=e=>{if(e&&e.target&&e.target.id==='f-fornId')fornAplica(novo);upd()};MH.input=upd;upd()}
 function agForm(g){form(g.id?'Editar agendamento':'Novo agendamento',[{k:'clienteId',l:'Cliente',t:'select',o:[['','— Cliente sem cadastro —'],...S.clientes.slice().sort(byNome).map(c=>[c.id,c.nome])],w:1},{k:'nome',l:'Nome (se não tiver cadastro)'},{k:'telefone',l:'Telefone',t:'tel'},{k:'data',l:'Data',t:'date',req:1},{k:'hora',l:'Hora',t:'time'},{k:'placa',l:'Placa'},{k:'status',l:'Situação',t:'select',o:Object.entries(AGST)},{k:'servico',l:'Serviço / problema relatado',t:'area',w:1}],g,
   {onSave:o=>{const c=cli(o.clienteId);if(c){o.nome=o.nome||c.nome;o.telefone=o.telefone||c.telefone||''}o.placa=(o.placa||'').toUpperCase().replace(/[\s-]/g,'');save('agenda',o);toast('Agendamento salvo.')},onDelete:g.id?o=>{del('agenda',o.id);toast('Agendamento excluído.')}:null})}
 function cfgForm(){form('Dados da oficina',[{k:'nome',l:'Nome da oficina',req:1,w:1},{k:'cnpj',l:'CNPJ'},{k:'telefone',l:'Telefone',t:'tel'},{k:'endereco',l:'Endereço',w:1},{k:'uf',l:'Estado (UF) da oficina',ph:'Ex.: PR'},{k:'mecanicos',l:'Mecânicos (separe por vírgula)',w:1,ph:'Ex.: João, Pedro, Carlos'},{k:'pixTipo',l:'Tipo da chave Pix',t:'select',o:[['','Sem Pix'],['doc','CPF ou CNPJ'],['cel','Celular'],['email','E-mail'],['aleatoria','Chave aleatória']]},{k:'pixChave',l:'Chave Pix'},{k:'pixNome',l:'Nome do recebedor (como aparece no banco)'},{k:'pixCidade',l:'Cidade do recebedor'},{k:'garServ',l:'Garantia dos serviços (dias)',t:'num',ph:'90'},{k:'garPecas',l:'Garantia das peças (dias)',t:'num',ph:'90'},{k:'googleLink',l:'Link de avaliação no Google (Perfil da Empresa)',w:1,ph:'Ex.: https://g.page/r/...'},{k:'emissorNfe',l:'Endereço do emissor de NF-e das peças (opcional)',w:1,ph:'Ex.: o site do sistema que você usa para emitir NF-e'},{k:'rodape',l:'Texto no rodapé da OS impressa',t:'area',w:1,ph:'Ex.: Garantia de 90 dias para serviços executados.'},{k:'msgAniv',l:'Mensagem de aniversário (use {nome} para o nome do cliente)',t:'area',w:1,ph:ANIV_MSG}],{nome:'Minha Oficina',...CFG},{onSave:o=>{saveCfg(o);toast('Dados salvos.')}})}
@@ -1562,6 +1626,7 @@ const cs=v=>v==null?'':String(v).trim();
 const IMP={
   clientes:{titulo:'clientes',chave:'mesmo CPF/CNPJ, telefone ou nome',campos:[['nome','Nome',['nome','cliente','nomecliente','nomecompleto','razaosocial','nomerazaosocial']],['telefone','Telefone',['telefone','fone','celular','whatsapp','tel','contato','telefone1','celular1']],['doc','CPF/CNPJ',['cpf','cnpj','cpfcnpj','documento','doc','cpfoucnpj']],['email','E-mail',['email','mail']],['nasc','Data de nascimento',['nascimento','datanascimento','datadenascimento','aniversario','nasc','dtnasc','datanasc']],['cep','CEP',['cep']],['endereco','Endereço',['endereco','logradouro','rua','enderecocompleto']],['obs','Observações',['obs','observacao','observacoes']],['placa','Placa do veículo',['placa','placaveiculo']],['marca','Marca do veículo',['marca','montadora']],['modelo','Modelo do veículo',['modelo','veiculo','carro','modeloveiculo']],['ano','Ano',['ano','anomodelo','anofabricacao']],['cor','Cor',['cor']],['km','KM',['km','quilometragem','kmatual']]]},
   pecas:{titulo:'peças',chave:'mesmo código ou nome',campos:[['codigo','Código',['codigo','cod','sku','referencia','ref','codigointerno','codproduto']],['nome','Nome da peça',['nome','descricao','produto','peca','item','nomeproduto','descricaoproduto','nomedoproduto','descricaodoproduto']],['qtd','Quantidade',['qtd','quantidade','estoque','saldo','qtde','qtdestoque','estoqueatual']],['minimo','Estoque mínimo',['minimo','estoqueminimo','qtdminima','min']],['custo','Preço de custo',['custo','precocusto','valorcusto','precodecusto','custounitario']],['venda','Preço de venda',['venda','precovenda','preco','valor','precodevenda','valorvenda','valorunitario']],['fornecedor','Fornecedor',['fornecedor','distribuidor']]]}};
+IMP.fornecedores={titulo:'fornecedores',chave:'mesmo CNPJ ou nome',campos:[['nome','Nome',['nome','fornecedor','razaosocial','nomerazaosocial','nomefornecedor','empresa']],['doc','CNPJ/CPF',['cnpj','cpf','cpfcnpj','cnpjcpf','documento','doc']],['fantasia','Nome fantasia',['fantasia','nomefantasia']],['contato','Contato',['contato','vendedor','representante','responsavel']],['telefone','Telefone',['telefone','fone','celular','whatsapp','tel']],['email','E-mail',['email','mail']],['cidade','Cidade',['cidade','municipio']],['uf','UF',['uf','estado']],['categoria','Categoria',['categoria','tipodedespesa','planodecontas']],['prazo','Prazo (dias)',['prazo','prazodias','prazodepagamento','diasparapagar']],['pix','Chave Pix',['pix','chavepix']],['banco','Banco / agência / conta',['banco','dadosbancarios','conta','agenciaconta']],['obs','Observações',['obs','observacao','observacoes']]]};
 function autoMap(headers,campos){const H=headers.map(nrm),map={},used=new Set();
   for(const[k,,syn]of campos){const i=H.findIndex((h,j)=>!used.has(j)&&syn.includes(h));if(i>=0){map[k]=i;used.add(i)}}
   for(const[k,,syn]of campos){if(map[k]!=null)continue;const i=H.findIndex((h,j)=>!used.has(j)&&h&&syn.some(s=>s.length>=4&&h.includes(s)));if(i>=0){map[k]=i;used.add(i)}}
@@ -1582,7 +1647,13 @@ async function lerArquivo(file){const ext=(file.name.split('.').pop()||'').toLow
   const X=await loadXLSX();const wb=X.read(buf,{type:'array'});const sh={};for(const n of wb.SheetNames)sh[n]=X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''});return sh}
 function planejar(tipo,rows,map,modo){const g=(r,k)=>map[k]!=null?cs(r[map[k]]):'';const ops=new Map(),res={novos:0,atual:0,pulados:0,semNome:0,veic:0};
   const put=(c,o)=>ops.set(c+'/'+o.id,[c,o]);
-  if(tipo==='pecas'){const byCod=new Map(),byNome=new Map();const idx=p=>{if(p.codigo)byCod.set(nrm(p.codigo),p);byNome.set(nrm(p.nome),p)};S.pecas.forEach(idx);
+  if(tipo==='fornecedores'){const byDoc=new Map(),byNome=new Map();const idx=f=>{const d=soDig(f.doc);if(d)byDoc.set(d,f);byNome.set(nrm(f.nome),f)};S.fornecedores.forEach(idx);
+    for(const r of rows){const nome=g(r,'nome');if(!nome){if(r.some(c=>cs(c)))res.semNome++;continue}
+      const o={nome};for(const k of['doc','fantasia','contato','telefone','email','cidade','uf','categoria','pix','banco','obs'])o[k]=g(r,k);o.uf=o.uf.toUpperCase().slice(0,2);if(g(r,'prazo')!=='')o.prazo=Math.max(0,Math.round(num(g(r,'prazo'))));
+      const ex=(soDig(o.doc)&&byDoc.get(soDig(o.doc)))||byNome.get(nrm(nome));
+      if(ex){if(modo==='pular'){res.pulados++;continue}const m={...ex};for(const k in o)if(o[k]!=='')m[k]=o[k];put('fornecedores',m);idx(m);res.atual++}
+      else{const n={categoria:'',forma:'',prazo:'',...o,id:newId()};put('fornecedores',n);idx(n);res.novos++}}}
+  else if(tipo==='pecas'){const byCod=new Map(),byNome=new Map();const idx=p=>{if(p.codigo)byCod.set(nrm(p.codigo),p);byNome.set(nrm(p.nome),p)};S.pecas.forEach(idx);
     for(const r of rows){const nome=g(r,'nome');if(!nome){if(r.some(c=>cs(c)))res.semNome++;continue}
       const o={codigo:g(r,'codigo'),nome,fornecedor:g(r,'fornecedor')};for(const k of['qtd','minimo','custo','venda'])if(g(r,k)!=='')o[k]=num(g(r,k));
       const ex=(o.codigo&&byCod.get(nrm(o.codigo)))||byNome.get(nrm(nome));
@@ -1602,7 +1673,7 @@ function planejar(tipo,rows,map,modo){const g=(r,k)=>map[k]!=null?cs(r[map[k]]):
         else if(modo!=='pular'){const m={...ev};for(const k in v)if(v[k]!=='')m[k]=v[k];put('veiculos',m)}}}}
   return{ops:[...ops.values()],res}}
 async function gravar(list,prog){let done=0,falhas=0;const cheio=false;
-  const rows=list.filter(([c])=>FIN()||c!=='caixa').map(([c,o])=>{o.atualizado=Date.now();return linha(c,o)});
+  const rows=list.filter(([c])=>FIN()||(c!=='caixa'&&c!=='fornecedores')).map(([c,o])=>{o.atualizado=Date.now();return linha(c,o)});
   for(let k=0;k<rows.length;k+=400){const lote=rows.slice(k,k+400);let t=0;
     for(;;){const {error}=await sb.from('registros').upsert(lote,{onConflict:'oficina_id,id'});
       if(!error)break;if(t<3){t++;await new Promise(r=>setTimeout(r,1000*t));continue}falhas+=lote.length;break}
@@ -1617,7 +1688,7 @@ function importModal(tipo){const cfg=IMP[tipo];if(!cfg)return;let nomeArq='',she
     MH={change:async e=>{const f=e.target.files&&e.target.files[0];if(e.target.id!=='imp-file'||!f)return;nomeArq=f.name;$('#imp-msg').className='muted';$('#imp-msg').textContent='Lendo '+f.name+'…';
         try{sheets=await lerArquivo(f);const ns=Object.keys(sheets);sheet=ns.find(n=>sheets[n].some(r=>r.some(c=>cs(c))))||ns[0];prep();step2()}
         catch(err){step1('Não consegui ler esse arquivo. Confira se é uma planilha .xlsx, .xls ou .csv e tente de novo.')}},
-      modelo:()=>baixar('modelo-'+(tipo==='pecas'?'pecas':'clientes')+'.csv','﻿'+cfg.campos.map(c=>c[1]).join(';')+'\r\n','Modelo baixado. Preencha no Excel e importe aqui.')}};
+      modelo:()=>baixar('modelo-'+tipo+'.csv','﻿'+cfg.campos.map(c=>c[1]).join(';')+'\r\n','Modelo baixado. Preencha no Excel e importe aqui.')}};
   const prev=()=>{const k=cfg.campos.filter(c=>map[c[0]]!=null);const el=$('#imp-prev');if(!el)return;
     el.innerHTML=rows.length&&k.length?'<div class="scroll"><table class="tbl"><thead><tr>'+k.map(c=>'<th>'+esc(c[1])+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(0,5).map(r=>'<tr>'+k.map(c=>'<td>'+esc(cs(r[map[c[0]]]))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p class="muted">Nada para mostrar ainda.</p>'};
   const step2=()=>{const ns=Object.keys(sheets);
@@ -1634,7 +1705,7 @@ function importModal(tipo){const cfg=IMP[tipo];if(!cfg)return;let nomeArq='',she
   const run=async modo=>{MH={sticky:true};MB.innerHTML='<div class="mf"><h3>Importando '+cfg.titulo+'…</h3><div class="prog"><i id="imp-bar"></i></div><p id="imp-prog" class="muted">Preparando…</p><p class="muted">Não feche esta página até terminar.</p></div>';
     const{ops,res}=planejar(tipo,rows,map,modo);let r={falhas:0,cheio:false};pausa=true;
     try{r=await gravar(ops,(d,t)=>{const b=$('#imp-bar'),p=$('#imp-prog');if(b)b.style.width=(t?d/t*100:100)+'%';if(p)p.textContent='Gravando '+d+' de '+t+'…'})}finally{pausa=false;render()}
-    const L=[];const nome=tipo==='pecas'?['peça nova','peças novas']:['cliente novo','clientes novos'];
+    const L=[];const nome=tipo==='pecas'?['peça nova','peças novas']:tipo==='fornecedores'?['fornecedor novo','fornecedores novos']:['cliente novo','clientes novos'];
     L.push(res.novos+' '+(res.novos===1?nome[0]:nome[1]));if(res.atual)L.push(res.atual+' já existia'+(res.atual===1?'':'m')+' e '+(res.atual===1?'foi atualizado':'foram atualizados'));if(res.pulados)L.push(res.pulados+' já existia'+(res.pulados===1?'':'m')+' e '+(res.pulados===1?'ficou':'ficaram')+' como estava'+(res.pulados===1?'':'m'));
     if(res.veic)L.push(res.veic+' veículo'+(res.veic===1?' cadastrado':'s cadastrados'));if(res.semNome)L.push(res.semNome+' linha'+(res.semNome===1?'':'s')+' sem nome, ignorada'+(res.semNome===1?'':'s'));
     if(r.cheio)L.push('O armazenamento encheu antes do fim: parte da planilha não foi importada.');else if(r.falhas)L.push(r.falhas+' registro'+(r.falhas===1?'':'s')+' não '+(r.falhas===1?'pôde':'puderam')+' ser gravado'+(r.falhas===1?'':'s')+'. Tente importar de novo: o que já entrou não é duplicado.');
@@ -1715,7 +1786,8 @@ function vEstoque(){if(!FIN())return empty('Área restrita.','Esta área é vist
    :'<p class="muted">Nenhuma nota lançada ainda. Use <b>Entrada de nota</b> para dar entrada pelo XML ou pela chave de acesso.</p>')}
 
 function vFin(){if(!FIN())return empty('Área restrita.','O financeiro é visto só pelo dono da oficina.');const fv=Q.fv||'',rP=cpResumo('saida'),rR=cpResumo('entrada');
-  const ftabs='<div class="tabs" role="group" aria-label="Financeiro">'+[['','Visão geral'],['pagar','Contas a pagar'+(rP.ven.length?' <i class="tbn">'+rP.ven.length+' vencida'+(rP.ven.length>1?'s':'')+'</i>':'')],['receber','Contas a receber'+(rR.ven.length?' <i class="tbn">'+rR.ven.length+' vencida'+(rR.ven.length>1?'s':'')+'</i>':'')]].map(([k,l])=>'<button type="button" data-a="ir" data-r="financeiro" data-f="fv:'+k+'|cpP:abertas|cpCat:|cpQ:" aria-pressed="'+(fv===k)+'">'+l+'</button>').join('')+'</div>';
+  const ftabs='<div class="tabs" role="group" aria-label="Financeiro">'+[['','Visão geral'],['pagar','Contas a pagar'+(rP.ven.length?' <i class="tbn">'+rP.ven.length+' vencida'+(rP.ven.length>1?'s':'')+'</i>':'')],['receber','Contas a receber'+(rR.ven.length?' <i class="tbn">'+rR.ven.length+' vencida'+(rR.ven.length>1?'s':'')+'</i>':'')],['forn','Fornecedores']].map(([k,l])=>'<button type="button" data-a="ir" data-r="financeiro" data-f="fv:'+k+'|cpP:abertas|cpCat:|cpQ:|cpForn:" aria-pressed="'+(fv===k)+'">'+l+'</button>').join('')+'</div>';
+  if(fv==='forn')return head('Financeiro','<button class="btn ghost" data-a="importar" data-tipo="fornecedores">Importar planilha</button><button class="btn pri" data-a="novoForn">Novo fornecedor</button>')+ftabs+vForn();
   if(fv==='pagar'||fv==='receber'){const tp=fv==='pagar'?'saida':'entrada';return head('Financeiro','<button class="btn ghost" data-a="ofx">Contas e conciliação</button><button class="btn pri" data-a="novoLanc" data-tipo="'+tp+'" data-pago="nao">'+(fv==='pagar'?'Nova conta a pagar':'Nova conta a receber')+'</button>')+ftabs+vContas(tp)}
 const m=Q.mes||mesAtual(),fc=Q.fconta||'',temC=contasAt().length>0;const L=S.caixa.filter(l=>(l.data||'').startsWith(m)&&(!fc||contaDoLanc(l)===fc)).sort((a,b)=>(b.data||'').localeCompare(a.data||''));
   const pg=L.filter(l=>l.pago==='sim'&&naoTrf(l)),ent=sum(pg.filter(l=>l.tipo==='entrada')),sai=sum(pg.filter(l=>l.tipo==='saida'));
@@ -1860,6 +1932,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
   else if(a==='origem')origemPeca(find('pecas'));
   else if(/^fis/.test(a))fisClick(a,b);
   else if(/^aj(Abre|Volta|Pdf|udaDe)$/.test(a))ajClick(a,b);
+  else if(/^(novoForn|forn(Edit|Lanc|Notas))$/.test(a))fornClick(a,b);
   else if(a==='ntAll'){Q.ntAll=!Q.ntAll;render()}
   else if(a==='addCat'){const i=$('#nova-cat');const c=i&&i.value.trim();if(!c){toast('Digite o nome da categoria.');return}if(catsDe().some(x=>x.toLowerCase()===c.toLowerCase())&&!(CFG.cats||[]).every(x=>x.toLowerCase()!==c.toLowerCase())){toast('Essa categoria já existe.');return}addCat(c).then(()=>toast('Categoria "'+c+'" criada.'))}
   else if(a==='rmCat'){saveCfg({...CFG,cats:(CFG.cats||[]).filter(x=>x!==b.dataset.c)});toast('Categoria removida. Os lançamentos já feitos continuam com ela.')}
