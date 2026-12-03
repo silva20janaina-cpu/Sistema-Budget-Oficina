@@ -1497,30 +1497,36 @@ function emiPrepTxt(){if(!EMI||EMI.of!==(OF&&OF.id)){emiStatus().then(()=>{if(ro
   return['Ligada em '+(EMI_TXT[EMI.ambiente]||EMI.ambiente)+'.',EMI.ambiente==='producao']}
 
 /* ---------- OS parcelada: gera as parcelas no Contas a receber ---------- */
-const PARC_INT=[['m','Mensal (mesmo dia do mês)'],['28','A cada 28 dias'],['21','A cada 21 dias'],['15','A cada 15 dias'],['7','A cada 7 dias']];
-function parcPad(o){const p=o.parc||{};return{n:Math.max(1,Math.min(48,Math.round(num(p.n))||2)),entrada:r2(p.entrada),primeiro:p.primeiro||addM(hoje(),1),int:p.int||'m'}}
+const PARC_INT=[['m','Mensal (mesmo dia do mês)'],['p','Prazos personalizados (ex.: 30/45/60 dias)'],['28','A cada 28 dias'],['21','A cada 21 dias'],['15','A cada 15 dias'],['7','A cada 7 dias']];
+const parcDias=t=>String(t||'').split(/[^0-9]+/).filter(Boolean).map(Number).filter(n=>n>=0&&n<=3650).slice(0,48);
+function parcPad(o){const p=o.parc||{},int=p.int||'m',D=parcDias(p.prazos);return{n:int==='p'&&D.length?D.length:Math.max(1,Math.min(48,Math.round(num(p.n))||2)),entrada:r2(p.entrada),primeiro:p.primeiro||addM(hoje(),1),int,prazos:p.prazos||'',base:p.base||hoje()}}
 function parcPlano(o){const p=parcPad(o),tot=r2(totOS(o).total),ent=Math.min(r2(p.entrada),tot),rest=r2(tot-ent),base=Math.floor(rest/p.n*100)/100,L=[];
   if(ent>0)L.push({i:0,n:p.n,data:hoje(),valor:ent,entrada:true});
-  for(let i=1;i<=p.n;i++){const d=p.int==='m'?addM(p.primeiro,i-1):addD(p.primeiro,(i-1)*num(p.int));L.push({i,n:p.n,data:d,valor:i===p.n?r2(rest-base*(p.n-1)):base})}
+  const D=parcDias(p.prazos);if(p.int==='p'&&!D.length)return L;
+  for(let i=1;i<=p.n;i++){const d=p.int==='p'?addD(p.base,D[i-1]):p.int==='m'?addM(p.primeiro,i-1):addD(p.primeiro,(i-1)*num(p.int));L.push({i,n:p.n,data:d,valor:i===p.n?r2(rest-base*(p.n-1)):base})}
   return L}
 const parcDe=o=>S.caixa.filter(l=>l.osId===o.id&&l.parcOS!=null).sort((a,b)=>(a.parcOS-b.parcOS)||(a.data||'').localeCompare(b.data||''));
-function parcLe(){const v=id=>($('#'+id)||{}).value||'';return{n:Math.max(1,Math.min(48,Math.round(num(v('o-pn')))||1)),entrada:r2(v('o-pe')),primeiro:v('o-p1')||addM(hoje(),1),int:v('o-pi')||'m'}}
+function parcLe(){const v=id=>($('#'+id)||{}).value||'',int=v('o-pi')||'m',D=parcDias(v('o-pd'));return{n:int==='p'&&D.length?D.length:Math.max(1,Math.min(48,Math.round(num(v('o-pn')))||1)),entrada:r2(v('o-pe')),primeiro:v('o-p1')||addM(hoje(),1),int,prazos:D.join('/'),base:v('o-pb')||hoje()}}
 function parcBoxHTML(o){const p=parcPad(o),P=o.id?parcDe(o):[],pg=P.filter(l=>l.pago==='sim'),trava=pg.length>0;
   return'<div id="o-parcbox" class="full parcbox"'+(o.pago==='parcelado'?'':' hidden')+'>'+(trava?'<p class="muted" style="margin:0 0 8px">'+pg.length+' de '+P.length+' parcela'+(P.length>1?'s':'')+' já recebida'+(pg.length>1?'s':'')+'. Para mudar valores ou datas, ajuste cada parcela em Financeiro › Contas a receber.</p>':'')+
     '<div class="grid"><label>Nº de parcelas<input id="o-pn" inputmode="numeric" value="'+p.n+'"'+(trava?' disabled':'')+'></label>'+
     '<label>Entrada paga hoje (opcional)<input id="o-pe" inputmode="decimal" placeholder="0,00" value="'+(p.entrada?fin(p.entrada):'')+'"'+(trava?' disabled':'')+'></label>'+
     '<label>1º vencimento<input id="o-p1" type="date" value="'+esc(p.primeiro)+'"'+(trava?' disabled':'')+'></label>'+
-    '<label>Intervalo<select id="o-pi"'+(trava?' disabled':'')+'>'+PARC_INT.map(([k,l])=>opt(k,l,p.int)).join('')+'</select></label></div><div id="o-pprev" class="muted" style="font-size:14px;margin-top:6px"></div></div>'}
+    '<label>Intervalo<select id="o-pi"'+(trava?' disabled':'')+'>'+PARC_INT.map(([k,l])=>opt(k,l,p.int)).join('')+'</select></label>'+
+    '<label class="pp">Prazos em dias (um por parcela)<input id="o-pd" inputmode="numeric" placeholder="Ex.: 30/45/60" value="'+esc(p.prazos)+'"'+(trava?' disabled':'')+'></label>'+
+    '<label class="pp">Contar os dias a partir de<input id="o-pb" type="date" value="'+esc(p.base)+'"'+(trava?' disabled':'')+'></label></div><div id="o-pprev" class="muted" style="font-size:14px;margin-top:6px"></div></div>'}
 function parcUpd(o){const box=$('#o-parcbox');if(!box)return;const on=($('#o-pago')||{}).value==='parcelado';box.hidden=!on;if(!on)return;
+  const pp=($('#o-pi')||{}).value==='p';box.querySelectorAll('label.pp').forEach(l=>l.hidden=!pp);[$('#o-pn'),$('#o-p1')].forEach(e=>{if(e)e.closest('label').hidden=pp});
   const P=o.id?parcDe(o):[];const L=P.some(l=>l.pago==='sim')?P.map(l=>({i:l.parcOS,n:P.filter(x=>x.parcOS>0).length,data:l.data,valor:num(l.valor),entrada:l.parcOS===0,pago:l.pago==='sim'})):parcPlano(o);
-  $('#o-pprev').innerHTML=L.length?L.map(x=>(x.entrada?'Entrada':x.i+'/'+x.n)+': <b>'+R(x.valor)+'</b> em '+dBR(x.data)+(x.pago?' ✓':'')).join(' · '):''}
+  $('#o-pprev').innerHTML=!L.length&&pp?'Digite os prazos, por exemplo 30/45/60.':L.map(x=>(x.entrada?'Entrada':x.i+'/'+x.n)+': <b>'+R(x.valor)+'</b> em '+dBR(x.data)+(x.pago?' ✓':'')).join(' · ')}
 async function parcSync(o){const P=parcDe(o),pg=P.filter(l=>l.pago==='sim'),prev=S.os.find(x=>x.id===o.id)||{};
   if(o.pago!=='parcelado'){if(pg.length){o.pago='parcelado';o.parc=prev.parc;o.parcSig=prev.parcSig;toast('Esta OS já tem '+pg.length+' parcela'+(pg.length>1?'s':'')+' recebida'+(pg.length>1?'s':'')+': ela continua parcelada. Ajuste as parcelas em Contas a receber.');return}
     for(const l of P)await del('caixa',l.id);delete o.parcSig;return}
   const c=cli(o.clienteId)||{},nome=o.clienteNome||c.nome||'';
   if(pg.length){if(prev.parcSig){o.parc=prev.parc;o.parcSig=prev.parcSig}
     for(const l of P){const d='OS nº '+o.numero+' · '+nome+(l.parcOS===0?' · entrada':' · parcela '+l.parcOS+'/'+P.filter(x=>x.parcOS>0).length);if(l.desc!==d)await save('caixa',{...l,desc:d})}return}
-  const pl=parcPlano(o),sig=JSON.stringify(pl.map(x=>[x.data,x.valor]))+'|'+(o.forma||'')+'|'+nome;if(P.length&&prev.parcSig===sig&&o.parcSig===sig)return;
+  const pl=parcPlano(o);if(!pl.some(x=>!x.entrada)){toast('Informe os prazos das parcelas (ex.: 30/45/60). A OS ficou como estava.');o.pago=prev.pago||'nao';o.parc=prev.parc||null;return}
+  const sig=JSON.stringify(pl.map(x=>[x.data,x.valor]))+'|'+(o.forma||'')+'|'+nome;if(P.length&&prev.parcSig===sig&&o.parcSig===sig)return;
   for(const l of P)await del('caixa',l.id);
   for(const x of pl)await save('caixa',{id:newId(),tipo:'entrada',valor:x.valor,desc:'OS nº '+o.numero+' · '+nome+(x.entrada?' · entrada':' · parcela '+x.i+'/'+x.n),categoria:'Ordens de serviço',data:x.data,pago:x.entrada?'sim':'nao',forma:o.forma||'',osId:o.id,parcOS:x.i,...(x.entrada?{contaId:o.contaId||contaPara(o.forma)}:{})});
   o.parcSig=sig}
