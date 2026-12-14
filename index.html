@@ -1233,6 +1233,7 @@ const AJ=[
   {t:'Relatório de contas a pagar e a receber',p:['Em <b>Contas a pagar</b> (ou a receber), escolha o filtro <b>Período personalizado</b>, informe as datas <b>De</b> e <b>Até</b> e se quer só as pagas, só as em aberto ou as duas.','Use os filtros de categoria, conta, fornecedor e a busca para refinar. Depois clique em <b>Exportar Excel</b> ou <b>Imprimir / PDF</b>: sai exatamente a lista que está na tela, com totais.']},
   {t:'Tipos de conta',p:['Em <b>Financeiro › Contas</b> você cadastra conta corrente, poupança, conta digital, maquininha, <b>cartão de crédito</b>, <b>investimento</b> e caixinha em dinheiro.','No cartão de crédito, lance as despesas escolhendo a conta do cartão. A fatura aparece no cartão e o botão <b>Pagar fatura</b> faz a transferência da conta corrente para o cartão.']},
   {t:'Importar contas a pagar',p:['Em <b>Financeiro › Contas a pagar</b>, clique em <b>Importar planilha</b>. Baixe a planilha modelo se quiser: as colunas são descrição, fornecedor, CNPJ, nº da nota fiscal, valor, vencimento, categoria, forma de pagamento, pago (sim/não), data do pagamento e conta.','Fornecedores que ainda não existem são cadastrados sozinhos. Se a mesma conta (descrição, valor e vencimento) já estiver lançada, você escolhe se pula ou atualiza.']},
+  {t:'Em qual conta entrou o pagamento',p:['Na OS, ao marcar <b>Pago</b> ou <b>Parcelado</b>, escolha em <b>Conta que recebeu</b> onde o dinheiro entrou (Itaú, maquininha, caixinha…). O sistema sugere pela forma de pagamento, mas você pode trocar.','Ao clicar em <b>Receber</b> ou <b>Pagar</b> em Contas a receber/a pagar (inclusive parcelas), o sistema pergunta a data, a conta e o valor.']},
   {t:'OS parcelada',p:['Na OS, em <b>Pagamento</b>, escolha <b>Parcelado</b>. Informe o número de parcelas, a entrada (se houver), o 1º vencimento e o intervalo. O sistema mostra as parcelas antes de salvar.','Ao salvar, as parcelas entram em <b>Contas a receber</b>, cada uma com o botão <b>Receber</b> e o <b>Cobrar</b> pelo WhatsApp. A entrada já entra como recebida.','Se mudar o valor da OS antes de receber alguma parcela, as parcelas são refeitas. Depois que uma parcela foi recebida, ajuste as outras direto em Contas a receber.']},
   {t:'Fornecedores',p:['Em <b>Financeiro › Fornecedores</b> fica a lista de quem vende para a oficina, com quanto está em aberto, o próximo vencimento e as compras dos últimos 12 meses.','Cadastre em <b>Novo fornecedor</b> (digite o CNPJ e clique em <b>Buscar dados pelo CNPJ</b>), traga de uma planilha em <b>Importar planilha</b>, ou deixe o sistema criar a partir das notas de compra: toda nota lançada pelo XML já cadastra o fornecedor.','Informe a <b>categoria</b>, a <b>forma de pagamento</b> e o <b>prazo</b> de cada fornecedor. Na hora de lançar uma conta a pagar, escolha o fornecedor e o sistema preenche o resto.','Em <b>Contas a pagar</b>, use o filtro <b>Todos os fornecedores</b> para ver só as contas de um deles.']},
   {t:'Contas a pagar e a receber',p:['Use as abas <b>Contas a pagar</b> e <b>Contas a receber</b>. Os quadros mostram vencidas, vencem hoje, próximos 7 dias e total em aberto.','Clique em <b>Pagar</b> ou <b>Receber</b> quando o dinheiro sair ou entrar.','Em Contas a receber aparecem também as OS prontas ou entregues sem pagamento, com <b>Receber</b>, <b>Pix</b> e <b>Cobrar</b> pelo WhatsApp.']},
@@ -1705,6 +1706,20 @@ function czExclHTML(c){const E=S.extratos.filter(x=>x.contaId===c.id&&x.status==
   return'<details class="czexd"><summary>Excluídos ('+E.length+')'+(E.some(x=>x.motivoExcl==='saldo')?' · inclui linhas de saldo deixadas de fora na importação':'')+'</summary>'+
     '<table class="tbl stack"><thead><tr><th>Data</th><th>No banco</th><th class="r">Valor</th><th>Motivo</th><th></th></tr></thead><tbody>'+E.slice(0,200).map(x=>'<tr><td>'+dBR(x.data)+'</td><td>'+esc(x.memo||'')+'</td><td class="r '+(x.valor<0?'negt':'post')+'">'+R(x.valor)+'</td><td>'+(x.motivoExcl==='saldo'?'Linha de saldo (automático)':'Excluído em '+dBR(x.excluidoEm||''))+'</td><td><button class="btn ghost sm" data-a="czRest" data-id="'+x.id+'">Restaurar</button></td></tr>').join('')+'</tbody></table></details>'}
 
+/* ---------- conta que recebeu / pagou ---------- */
+function osContaHTML(o){const C=contasAt();if(C.length<2)return'';const lanc=o.id&&S.caixa.find(x=>x.osId===o.id&&x.parcOS==null),v=o.contaId||(lanc&&lanc.contaId)||contaPara(o.forma);
+  return'<label id="o-contal"'+(o.pago&&o.pago!=='nao'?'':' hidden')+'>Conta que recebeu<select id="o-conta" oninput="this.dataset.man=1" onchange="this.dataset.man=1"'+(o.contaId?' data-man="1"':'')+'>'+C.map(c=>opt(c.id,c.nome,v)).join('')+'</select></label>'}
+function osContaUpd(){const s=$('#o-conta');if(!s)return;const pg=($('#o-pago')||{}).value;$('#o-contal').hidden=!pg||pg==='nao';if(!s.dataset.man){const k=contaPara(($('#o-forma')||{}).value);if(k)s.value=k}}
+function baixaForm(l){const C=contasAt(),P=l.tipo==='saida';
+  form((P?'Pagar':'Receber')+': '+l.desc,[{k:'pagoEm',l:'Data do '+(P?'pagamento':'recebimento'),t:'date'},{k:'contaId',l:P?'Saiu da conta':'Entrou na conta',t:'select',o:C.map(c=>[c.id,c.nome])},{k:'forma',l:'Forma de pagamento',t:'select',o:[['','—'],...FORMAS.map(f=>[f,f])]},{k:'valor',l:'Valor '+(P?'pago':'recebido'),t:'money'}],
+    {pagoEm:hoje(),contaId:l.contaId&&contaDe(l.contaId)?l.contaId:(P?(contaPad()||{}).id:contaPara(l.forma)),forma:l.forma||'',valor:l.valor},
+    {onSave:v=>{const val=num(v.valor)||num(l.valor);save('caixa',{...l,pago:'sim',data:v.pagoEm||hoje(),contaId:v.contaId,forma:v.forma||l.forma||'',valor:val,baixaVenc:l.baixaVenc||l.data,baixaValor:l.baixaValor!=null?l.baixaValor:num(l.valor)});
+      toast((P?'Pagamento':'Recebimento')+' registrado em '+nomeConta(v.contaId)+'.')}})}
+function togLancBaixa(l){if(!l)return;
+  if(l.pago==='sim'){if(l.conc){toast('Este lançamento está conciliado com o extrato. Desfaça a conciliação primeiro.');return}
+    const{baixaVenc,baixaValor,...r}=l;save('caixa',{...r,pago:'nao',data:baixaVenc||l.data,valor:baixaValor!=null?baixaValor:l.valor});toast('Voltou para em aberto.');return}
+  if(contasAt().length>1)baixaForm(l);else save('caixa',{...l,pago:'sim'})}
+
 /* ---------- notas fiscais de entrada (XML ou chave de acesso) ---------- */
 const UFS={11:'RO',12:'AC',13:'AM',14:'RR',15:'PA',16:'AP',17:'TO',21:'MA',22:'PI',23:'CE',24:'RN',25:'PB',26:'PE',27:'AL',28:'SE',29:'BA',31:'MG',32:'ES',33:'RJ',35:'SP',41:'PR',42:'SC',43:'RS',50:'MS',51:'MT',52:'GO',53:'DF'};
 const alnum=s=>String(s||'').toUpperCase().replace(/[^0-9A-Z]/g,'');
@@ -1850,7 +1865,7 @@ async function saveOS(o){
   const lanc=FIN()?S.caixa.find(x=>x.osId===o.id&&x.parcOS==null):null;
   if(FIN())await parcSync(o);
   if(!FIN()){}
-  else if(o.pago==='sim'){o.pagoEm=o.pagoEm||hoje();const l={...(lanc||{}),tipo:'entrada',valor:o.total,desc:'OS nº '+o.numero+' · '+o.clienteNome+(o.placa?' ('+o.placa+')':''),categoria:'Ordens de serviço',data:lanc?lanc.data:o.pagoEm,pago:'sim',forma:o.forma||'',osId:o.id,contaId:o.contaId||(lanc&&lanc.contaId)||contaPara(o.forma)};
+  else if(o.pago==='sim'){o.pagoEm=o.pagoEm||hoje();const l={...(lanc||{}),tipo:'entrada',valor:o.total,desc:'OS nº '+o.numero+' · '+o.clienteNome+(o.placa?' ('+o.placa+')':''),categoria:'Ordens de serviço',data:lanc?lanc.data:o.pagoEm,pago:'sim',forma:o.forma||'',osId:o.id,contaId:(lanc&&lanc.conc&&lanc.contaId)||o.contaId||(lanc&&lanc.contaId)||contaPara(o.forma)};
     if(!lanc||lanc.valor!==l.valor||lanc.forma!==l.forma||lanc.desc!==l.desc||lanc.contaId!==l.contaId)await save('caixa',l)}
   else{if(lanc)await del('caixa',lanc.id);o.pagoEm=''}
   const rid='os-'+o.id,exR=S.revisoes.find(x=>x.id===rid);
@@ -1870,7 +1885,7 @@ function osEditor(src,preset){
   const svRow=(s,i)=>'<div class="ln sv"><input data-f="desc" aria-label="Serviço" placeholder="Ex.: troca de óleo e filtro" value="'+esc(s.desc)+'"><input data-f="valor" aria-label="Valor do serviço" inputmode="decimal" placeholder="0,00" value="'+fin(s.valor)+'"><button type="button" class="x" data-m="rmSv" data-i="'+i+'" aria-label="Remover serviço">✕</button></div>';
   const pcRow=(p,i)=>'<div class="ln pc'+(FIN()?' pcn':'')+'"><input data-f="desc" list="dl-pecas" aria-label="Peça" placeholder="Peça (digite para buscar no estoque)" value="'+esc(p.desc)+'"><input data-f="qtd" aria-label="Quantidade" inputmode="decimal" value="'+fq(p.qtd??1)+'"><input data-f="valor" aria-label="Valor unitário" inputmode="decimal" placeholder="0,00" value="'+fin(p.valor)+'">'+(FIN()?'<select data-f="nota" aria-label="Nota fiscal de compra da peça" title="Nota fiscal de compra desta peça">'+notaOpts(p.desc,p.notaId||'')+'</select>':'')+'<button type="button" class="x" data-m="rmPc" data-i="'+i+'" aria-label="Remover peça">✕</button></div>';
   const read=()=>{const g=(id,d)=>{const e=$('#'+id);return e?e.value:(d??'')};
-    Object.assign(o,{clienteId:g('o-cli'),veiculoId:g('o-vei'),km:num(g('o-km'))||'',status:g('o-st'),mecanico:g('o-mec').trim(),horas:num(g('o-horas'))||'',abertura:g('o-ab'),previsao:g('o-prev'),relato:g('o-rel').trim(),diag:g('o-diag').trim(),desconto:num(g('o-desc')),pago:g('o-pago',o.pago||'nao'),forma:g('o-forma',o.forma||''),parc:g('o-pago',o.pago||'nao')==='parcelado'&&$('#o-pn')&&!$('#o-pn').disabled?parcLe():(o.parc||null),nf:g('o-nf',o.nf||'').trim(),nfPecas:g('o-nfp',o.nfPecas||'').trim(),garantia:num(g('o-gard'))||0,pecasCond:g('o-pcond','novas'),retorno:g('o-ret',o.retorno||''),nota:(v=>v===''?'':+v)(g('o-nota',o.nota??'')),comentario:g('o-com',o.comentario||'').trim(),obs:g('o-obs').trim(),revTipo:g('o-revt').trim(),revData:g('o-revd'),revKm:num(g('o-revk'))||''});
+    Object.assign(o,{clienteId:g('o-cli'),veiculoId:g('o-vei'),km:num(g('o-km'))||'',status:g('o-st'),mecanico:g('o-mec').trim(),horas:num(g('o-horas'))||'',abertura:g('o-ab'),previsao:g('o-prev'),relato:g('o-rel').trim(),diag:g('o-diag').trim(),desconto:num(g('o-desc')),pago:g('o-pago',o.pago||'nao'),forma:g('o-forma',o.forma||''),contaId:$('#o-conta')?$('#o-conta').value:(o.contaId||''),parc:g('o-pago',o.pago||'nao')==='parcelado'&&$('#o-pn')&&!$('#o-pn').disabled?parcLe():(o.parc||null),nf:g('o-nf',o.nf||'').trim(),nfPecas:g('o-nfp',o.nfPecas||'').trim(),garantia:num(g('o-gard'))||0,pecasCond:g('o-pcond','novas'),retorno:g('o-ret',o.retorno||''),nota:(v=>v===''?'':+v)(g('o-nota',o.nota??'')),comentario:g('o-com',o.comentario||'').trim(),obs:g('o-obs').trim(),revTipo:g('o-revt').trim(),revData:g('o-revd'),revKm:num(g('o-revk'))||''});
     o.servicos=$$('#o-sv .ln').map(r=>({desc:r.querySelector('[data-f=desc]').value.trim(),valor:num(r.querySelector('[data-f=valor]').value)}));
     o.pecas=$$('#o-pc .ln').map((r,i)=>{const desc=r.querySelector('[data-f=desc]').value.trim(),p=findPeca(desc),ns=r.querySelector('[data-f=nota]'),old=o.pecas[i]||{},nid=ns?ns.value:(old.desc===desc?old.notaId||'':''),nn=nid&&S.notas.find(x=>x.id===nid);const ni=nn&&p&&(nn.itens||[]).find(x=>x.pecaId===p.id);return{...(ni?{custo:num(ni.custo)}:old.desc===desc&&old.custo!=null?{custo:old.custo}:{}),desc,qtd:num(r.querySelector('[data-f=qtd]').value)||1,valor:num(r.querySelector('[data-f=valor]').value),pecaId:p?p.id:'',notaId:nid,nfCompra:nn?(nn.numero||'s/n'):''}})};
   const upd=()=>{read();const t=totOS(o);$('#o-tot').innerHTML='<div><span>Serviços</span><b>'+R(t.sv)+'</b></div><div><span>Peças</span><b>'+R(t.pc)+'</b></div>'+(t.desc?'<div><span>Desconto</span><b>− '+R(t.desc)+'</b></div>':'')+'<div class="big"><span>Total</span><b>'+R(t.total)+'</b></div>';const an=$('#o-an');if(an)an.innerHTML=analiseOS(o)};
@@ -1898,7 +1913,7 @@ function osEditor(src,preset){
     <div class="grid" style="margin-top:14px">
       <label>Desconto<input id="o-desc" inputmode="decimal" placeholder="0,00" value="${fin(o.desconto)}"></label>
       ${FIN()?`<label>Pagamento<select id="o-pago">${opt('nao','Pendente',o.pago)}${opt('sim','Pago',o.pago)}${opt('parcelado','Parcelado',o.pago)}</select></label>
-      <label>Forma de pagamento<select id="o-forma">${opt('','—',o.forma)}${FORMAS.map(f=>opt(f,f,o.forma)).join('')}</select></label>${parcBoxHTML(o)}`:''}
+      <label>Forma de pagamento<select id="o-forma">${opt('','—',o.forma)}${FORMAS.map(f=>opt(f,f,o.forma)).join('')}</select></label>${osContaHTML(o)}${parcBoxHTML(o)}`:''}
       <label>Garantia dos serviços (dias)<input id="o-gard" inputmode="numeric" value="${esc(garDias(o))}"></label>
       <label>Peças utilizadas<select id="o-pcond">${opt('novas','Novas',o.pecasCond||'novas')}${opt('usadas','Usadas ou recondicionadas (cliente autorizou)',o.pecasCond||'novas')}</select></label>
       ${FIN()?`<label>Nº da nota de serviço (NFS-e)<input id="o-nf" value="${esc(o.nf||'')}" placeholder="Mão de obra · depois de emitir"></label>
@@ -1945,8 +1960,8 @@ function osEditor(src,preset){
         if(t.id==='o-vei'){const v=vei(t.value);if(v&&v.km&&!$('#o-km').value)$('#o-km').value=v.km;o.veiculoId=t.value;o.retorno='';$('#o-gar').innerHTML=garBanner(o)}
         if(t.id==='o-cli')$('#o-gar').innerHTML='';
         const r=t.closest('.ln.pc');if(r&&t.dataset.f==='desc'){const p=findPeca(t.value);const vi=r.querySelector('[data-f=valor]');if(p&&!vi.value)vi.value=fin(p.venda);const ns=r.querySelector('[data-f=nota]');if(ns){const C=notasDaPeca(t.value),cur=ns.value;ns.innerHTML=notaOpts(t.value,cur||(C[0]?C[0].id:''))}}
-        upd();parcUpd(o)}};
-    upd();parcUpd(o)};
+        upd();parcUpd(o);osContaUpd()}};
+    upd();parcUpd(o);osContaUpd()};
   draw()}
 function divDesc(o){const t=totOS(o),b=t.sv+t.pc,ds=b?Math.round(t.desc*t.sv/b*100)/100:0;return{sv:ds,pc:Math.round((t.desc-ds)*100)/100}}
 function nfTextAntigo(o,tipo){const c=cli(o.clienteId)||{},v=vei(o.veiculoId)||{},t=totOS(o),d=divDesc(o),L=[];const pc=tipo==='pecas';
@@ -2320,7 +2335,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
   else if(a==='entrada')entradaForm(find('pecas'));
   else if(a==='novoLanc')lancForm({tipo:b.dataset.tipo||'entrada',data:hoje(),pago:b.dataset.pago||'sim',categoria:b.dataset.tipo==='saida'?'Outros':'Ordens de serviço'});
   else if(a==='editLanc'){const l=find('caixa');if(l&&l.osId&&l.parcOS==null){const o=S.os.find(x=>x.id===l.osId);if(o)osEditor(o)}else if(l)lancForm(l)}
-  else if(a==='togLanc'){const l=find('caixa');if(l)save('caixa',{...l,pago:l.pago==='sim'?'nao':'sim'})}
+  else if(a==='togLanc')togLancBaixa(find('caixa'));
   else if(a==='ir'){const f=b.dataset.f;if(f)f.split('|').forEach(x=>{const i=x.indexOf(':');Q[x.slice(0,i)]=x.slice(i+1)});if(location.hash==='#'+b.dataset.r){render();window.scrollTo(0,0)}else location.hash=b.dataset.r}
   else if(a==='pesq'||a==='cobrar'){const o=find('os');if(o){const k=a==='pesq'?'pesquisaEm':'cobradoEm';setTimeout(()=>save('os',{...o,[k]:hoje()}),400)}}
   else if(a==='abF'){Q.abF=b.dataset.v;render()}
